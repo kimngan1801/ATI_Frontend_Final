@@ -11,6 +11,12 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Import routes
+const analyticsRoutes = require('./routes/analytics');
+const keywordsRoutes = require('./routes/keywords');
+const commentsRoutes = require('./routes/comments');
+const productsRoutes = require('./routes/products');
+
 // Kết nối MySQL
 const db = mysql.createConnection(config.database);
 
@@ -123,7 +129,19 @@ app.post('/api/login', (req, res) => {
     }
 });
 
+// Register API routes
+app.use('/api/analytics', analyticsRoutes);
+app.use('/api/keywords', keywordsRoutes);
+app.use('/api/comments', commentsRoutes);
+app.use('/api/products', productsRoutes);
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+    res.json({ status: 'ok', message: 'Server is running' });
+});
+
 const PORT = 3000;
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+    console.log(`API endpoints available at http://localhost:${PORT}/api`);
 });

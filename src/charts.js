@@ -8,19 +8,39 @@ const standardTooltipStyle = {
 
 const standardTooltipTheme = 'light'; // Use light theme for consistency
 
-// Fetch data from mock-data.json
+// API Configuration
+const API_BASE_URL = 'http://localhost:3000/api';
 let chartData = null;
 
+// Fetch data from backend API
 async function loadChartData() {
 	try {
-		const response = await fetch('/mock-data.json');
-		if (!response.ok) throw new Error('Failed to load data');
+		console.log('🔄 Loading data from API...');
+		const response = await fetch(`${API_BASE_URL}/analytics/dashboard`);
+		
+		if (!response.ok) {
+			throw new Error(`API Error: ${response.status}`);
+		}
+		
 		chartData = await response.json();
-		console.log('✅ Loaded chart data from mock-data.json:', chartData);
+		console.log('✅ Loaded chart data from API:', chartData);
 		return chartData;
 	} catch (error) {
-		console.error('❌ Error loading mock-data.json:', error);
-		// Fallback to hardcoded data
+		console.error('❌ Error loading from API, falling back to mock data:', error);
+		
+		// Fallback to mock-data.json if API fails
+		try {
+			const fallbackResponse = await fetch('/mock-data.json');
+			if (fallbackResponse.ok) {
+				chartData = await fallbackResponse.json();
+				console.log('⚠️ Using mock data as fallback');
+				return chartData;
+			}
+		} catch (fallbackError) {
+			console.error('❌ Fallback also failed:', fallbackError);
+		}
+		
+		// Last resort: hardcoded data
 		return {
 			mainChart: {
 				categories: ['01 Feb', '02 Feb', '03 Feb', '04 Feb', '05 Feb', '06 Feb', '07 Feb'],
@@ -926,17 +946,34 @@ async function loadEmotionCards() {
 	}
 }
 
-// Load and display top comments from mock-data.json
+// Load and display top comments from API
 async function loadTopComments() {
 	try {
-		const data = chartData || await loadChartData();
-		// Sort by like count (descending) and take only top 6
-		const topComments = data.topComments
-			.sort((a, b) => b.count - a.count)
-			.slice(0, 6);
+		// Try to load from API first
+		let topComments = [];
+		
+		try {
+			const response = await fetch(`${API_BASE_URL}/comments/top?limit=6`);
+			if (response.ok) {
+				topComments = await response.json();
+				console.log('✅ Loaded top comments from API');
+			}
+		} catch (apiError) {
+			console.warn('⚠️ API not available, using mock data');
+			const data = chartData || await loadChartData();
+			topComments = data.topComments || [];
+			if (topComments.length > 0) {
+				topComments = topComments.sort((a, b) => b.count - a.count).slice(0, 6);
+			}
+		}
 		
 		const listContainer = document.getElementById('topCommentsList');
 		if (!listContainer) return;
+		
+		if (topComments.length === 0) {
+			listContainer.innerHTML = '<li class="p-4 text-center text-gray-500">No comments available</li>';
+			return;
+		}
 		
 		listContainer.innerHTML = topComments.map((item, index) => {
 			// Use avatar from data, fallback to default images if not available
@@ -1020,8 +1057,21 @@ if (document.getElementById('actionable-legend')) {
 // Load intents table
 async function loadIntentsTable(selectedFilters = null) {
 	try {
-		const data = chartData || await loadChartData();
-		let intents = data.intentsTable || [];
+		let intents = [];
+		
+		// Try to load from API first
+		try {
+			let url = `${API_BASE_URL}/comments/intents?limit=20`;
+			const response = await fetch(url);
+			if (response.ok) {
+				intents = await response.json();
+				console.log('✅ Loaded intents from API');
+			}
+		} catch (apiError) {
+			console.warn('⚠️ API not available, using mock data');
+			const data = chartData || await loadChartData();
+			intents = data.intentsTable || [];
+		}
 		
 		const tableBody = document.getElementById('intentsTableBody');
 		if (!tableBody) return;
@@ -1029,7 +1079,7 @@ async function loadIntentsTable(selectedFilters = null) {
 		// Filter intents if selectedFilters is provided
 		if (selectedFilters && selectedFilters.length > 0) {
 			intents = intents.filter(item => selectedFilters.includes(item.meaning));
-		} else {
+		} else if (intents.length > 20) {
 			// If no filter, limit to 20 comments
 			intents = intents.slice(0, 20);
 		}
@@ -1105,8 +1155,20 @@ if (document.getElementById('intentsTableBody')) {
 // Load intent filter dropdown dynamically
 async function loadIntentFilters() {
 	try {
-		const data = chartData || await loadChartData();
-		const intentCounts = data.intentCounts || {};
+		let intentCounts = {};
+		
+		// Try to load from API first
+		try {
+			const response = await fetch(`${API_BASE_URL}/comments/intent-counts`);
+			if (response.ok) {
+				intentCounts = await response.json();
+				console.log('✅ Loaded intent counts from API');
+			}
+		} catch (apiError) {
+			console.warn('⚠️ API not available, using mock data');
+			const data = chartData || await loadChartData();
+			intentCounts = data.intentCounts || {};
+		}
 		
 		const dropdownList = document.getElementById('intent-filter-list');
 		if (!dropdownList) return;
